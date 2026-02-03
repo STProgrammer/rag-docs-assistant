@@ -14,11 +14,6 @@ In a second terminal:
 streamlit run app/ui_streamlit.py
 ```
 
-## Screenshots
-
-- [Add screenshot: Streamlit ingest + query UI]
-- [Add screenshot: answer with citations]
-
 ## Example Q/A
 
 Q: What is the largest planet?
