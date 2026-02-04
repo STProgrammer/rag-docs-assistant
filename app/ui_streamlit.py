@@ -161,6 +161,18 @@ button[kind="primary"]:hover {
   box-shadow: 0 10px 24px rgba(56, 189, 248, 0.35);
 }
 
+button[kind="secondary"] {
+  background: #ffffff !important;
+  border: 1px solid var(--border) !important;
+  color: #0b0f14 !important;
+  font-weight: 600 !important;
+}
+
+button[kind="secondary"]:hover {
+  background: #e9eef5 !important;
+  color: #0b0f14 !important;
+}
+
 button:focus-visible {
   outline: 2px solid var(--brand-2);
   outline-offset: 2px;
@@ -175,7 +187,7 @@ st.set_page_config(page_title="RAG Docs Assistant", layout="centered")
 st.markdown(
     """
 <div class="app-header">
-  <div class="app-title">RAG Docs Assistant</div>
+  <div class="app-title">RAG Docs Assistant (Demo Project)</div>
   <div class="app-subtitle">Upload, ingest, and ask questions with strict citations.</div>
 </div>
     """,
@@ -203,8 +215,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+backend_error = st.empty()
 if error_text:
-    st.error(f"Health check failed: {error_text}")
+    backend_error.error(f"Health check failed: {error_text}")
 
 min_score = None
 try:
@@ -220,11 +233,14 @@ uploaded_files = st.file_uploader(
     "Upload .txt, .md, or .pdf files",
     type=["txt", "md", "pdf"],
     accept_multiple_files=True,
+    key="ingest_files",
 )
+ingest_feedback = st.empty()
 
-if st.button("Ingest"):
+if st.button("Ingest", key="ingest_button"):
+    ingest_feedback.empty()
     if not uploaded_files:
-        st.warning("Please upload at least one .txt or .md file.")
+        ingest_feedback.warning("Please upload at least one .pdf, .txt or .md file.")
     else:
         files_payload = []
         for uploaded in uploaded_files:
@@ -240,16 +256,18 @@ if st.button("Ingest"):
                 "http://localhost:8000/ingest", files=files_payload, timeout=30
             )
             response.raise_for_status()
-            st.success("Ingestion complete.")
-            st.write(response.json())
+            with ingest_feedback.container():
+                st.success("Ingestion complete.")
+                st.json(response.json())
         except requests.RequestException as exc:
-            st.error(f"Ingest failed: {exc}")
+            ingest_feedback.error(f"Ingest failed: {exc}")
 
-if st.button("Load demo docs", type="primary"):
+if st.button("Load demo docs", type="primary", key="load_demo_docs_button"):
+    ingest_feedback.empty()
     demo_dir = Path(__file__).resolve().parents[1] / "demo_docs"
     demo_files = sorted(demo_dir.glob("*.md"))
     if not demo_files:
-        st.warning("No demo docs found.")
+        ingest_feedback.warning("No demo docs found.")
     else:
         files_payload = []
         for path in demo_files:
@@ -264,10 +282,24 @@ if st.button("Load demo docs", type="primary"):
                 "http://localhost:8000/ingest", files=files_payload, timeout=30
             )
             response.raise_for_status()
-            st.success("Demo docs ingested.")
-            st.write(response.json())
+            with ingest_feedback.container():
+                st.success("Demo docs ingested.")
+                st.json(response.json())
         except requests.RequestException as exc:
-            st.error(f"Demo ingest failed: {exc}")
+            ingest_feedback.error(f"Demo ingest failed: {exc}")
+
+st.divider()
+st.caption("Reset removes all previously uploaded documents from the local vector store.")
+if st.button("Reset data", key="reset_data_button"):
+    ingest_feedback.empty()
+    try:
+        response = requests.post("http://localhost:8000/reset", timeout=10)
+        response.raise_for_status()
+        with ingest_feedback.container():
+            st.success("Data reset complete.")
+            st.json(response.json())
+    except requests.RequestException as exc:
+        ingest_feedback.error(f"Reset failed: {exc}")
 st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown("<div class='panel'>", unsafe_allow_html=True)
@@ -276,20 +308,21 @@ score_label = f"{min_score}" if min_score is not None else "unavailable"
 st.caption(f"MIN_SCORE: {score_label}")
 
 with st.form("query_form", clear_on_submit=False):
-    question = st.text_input("Question")
-    top_k = st.slider("Top K", min_value=1, max_value=10, value=4)
-    submitted = st.form_submit_button("Query", type="primary")
+    question = st.text_input("Question", key="query_question")
+    top_k = st.slider("Top K", min_value=1, max_value=10, value=4, key="query_top_k")
+    submitted = st.form_submit_button("Query", type="primary", key="query_submit")
 
 if submitted:
     if not question.strip():
         st.warning("Please enter a question.")
     else:
         try:
-            response = requests.post(
-                "http://localhost:8000/query",
-                json={"question": question, "top_k": top_k},
-                timeout=60,
-            )
+            with st.spinner("Querying..."):
+                response = requests.post(
+                    "http://localhost:8000/query",
+                    json={"question": question, "top_k": top_k},
+                    timeout=60,
+                )
             response.raise_for_status()
             payload = response.json()
             citations = payload.get("citations", [])

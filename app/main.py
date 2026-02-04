@@ -2,7 +2,7 @@ import os
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from app.rag.ingest import ingest_documents
+from app.rag.ingest import ingest_documents, reset_vector_store
 from app.rag.query import answer_question
 from app.rag.schemas import QueryRequest, QueryResponse
 from app.rag.settings import settings
@@ -41,3 +41,11 @@ async def ingest(files: list[UploadFile] = File(...)) -> dict:
 @app.post("/query", response_model=QueryResponse)
 def query(request: QueryRequest) -> QueryResponse:
     return answer_question(request.question, top_k=request.top_k)
+
+
+@app.post("/reset")
+def reset() -> dict:
+    try:
+        return reset_vector_store()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Reset failed: {exc}") from exc

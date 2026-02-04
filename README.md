@@ -1,4 +1,4 @@
-# RAG Docs Assistant
+# RAG Docs Assistant (Demo Project)
 
 Lightweight RAG demo with FastAPI + Streamlit, local ChromaDB persistence, and strict citation-based answering.
 

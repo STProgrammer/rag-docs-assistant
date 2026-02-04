@@ -99,3 +99,21 @@ def ingest_documents(
             vector_store.persist()
 
     return {"files": len(file_payloads), "chunks": len(chunked_docs)}
+
+
+def reset_vector_store(persist_directory: str | None = None) -> dict:
+    """Remove all previously ingested documents from the vector store.
+
+    Important: On Windows, deleting the persistence directory can fail if SQLite
+    files are open/locked. Prefer resetting the collection in-place.
+    """
+    directory = persist_directory or settings.chroma_dir
+    vector_store = get_vector_store(persist_directory=directory)
+    vector_store.reset_collection()
+    if hasattr(vector_store, "persist"):
+        vector_store.persist()
+    return {
+        "status": "reset",
+        "chroma_dir": directory,
+        "collection_name": "rag_docs",
+    }
